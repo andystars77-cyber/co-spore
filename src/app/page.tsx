@@ -44,6 +44,16 @@ const DEFAULT_PLAYER_DNA: SpeciesDNA = {
   createdAt: new Date().toISOString(),
 };
 
+const PLAYER_STORAGE_KEY = "cospore_player_profile_v1";
+
+const STARTER_COLORS = [
+  { name: "深海蓝", body: "#38bdf8", accent: "#fde047" },
+  { name: "荧光绿", body: "#34d399", accent: "#fef08a" },
+  { name: "珊瑚粉", body: "#fb7185", accent: "#fde68a" },
+  { name: "星云紫", body: "#a855f7", accent: "#facc15" },
+  { name: "橘子橙", body: "#fb923c", accent: "#fef3c7" },
+];
+
 export default function CoSporePage() {
   const [stage, setStage] = useState<EvolutionStage>("cell");
   const [dnaPoints, setDnaPoints] = useState(20);
@@ -61,7 +71,10 @@ export default function CoSporePage() {
     nearPlaza: false,
     biomeName: "🏖️ 碧蓝浅滩绿洲",
   });
-  const [playerName, setPlayerName] = useState("探索者");
+  const [playerName, setPlayerName] = useState("");
+  const [welcomeOpen, setWelcomeOpen] = useState(true);
+  const [loginNameInput, setLoginNameInput] = useState("");
+  const [starterColorIdx, setStarterColorIdx] = useState(0);
   const [playerDna, setPlayerDna] = useState<SpeciesDNA>(DEFAULT_PLAYER_DNA);
   const [communitySpecies, setCommunitySpecies] = useState<SpeciesDNA[]>([]);
 
@@ -72,10 +85,53 @@ export default function CoSporePage() {
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
-      setDrawerOpen(true);
+    if (typeof window !== "undefined") {
+      if (window.innerWidth >= 1024) {
+        setDrawerOpen(true);
+      }
+      try {
+        const saved = window.localStorage.getItem(PLAYER_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.playerName) {
+            setPlayerName(parsed.playerName);
+            setLoginNameInput(parsed.playerName);
+            setWelcomeOpen(false);
+          }
+          if (parsed.playerDna) {
+            setPlayerDna(parsed.playerDna);
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
     }
   }, []);
+
+  const handleEnterWorld = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = loginNameInput.trim().slice(0, 14) || "探索者";
+    const palette = STARTER_COLORS[starterColorIdx] ?? STARTER_COLORS[0];
+    const nextDna: SpeciesDNA = {
+      ...playerDna,
+      authorName: cleanName,
+      name: playerDna.id === "player_starter" ? `${cleanName}的小孢子` : playerDna.name,
+      bodyColor: palette.body,
+      accentColor: palette.accent,
+    };
+    setPlayerName(cleanName);
+    setPlayerDna(nextDna);
+    setWelcomeOpen(false);
+    try {
+      window.localStorage.setItem(
+        PLAYER_STORAGE_KEY,
+        JSON.stringify({ playerName: cleanName, playerDna: nextDna })
+      );
+    } catch {
+      // ignore
+    }
+    showToast(`欢迎 ${cleanName}！按住屏幕拖动游动，吃掉浮游粒子攒 DNA 吧！`);
+  };
 
   const actionRef = useRef<{
     dash: () => void;
@@ -220,6 +276,16 @@ export default function CoSporePage() {
               <span className="text-xs sm:text-sm font-extrabold text-white">
                 {stageInfo.name}
               </span>
+              {playerName && (
+                <button
+                  type="button"
+                  onClick={() => setWelcomeOpen(true)}
+                  className="px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-bold"
+                  title="点击修改昵称或外观"
+                >
+                  👤 {playerName}
+                </button>
+              )}
               <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-mono font-bold">
                 🧬 {dnaPoints} DNA
               </span>
@@ -487,6 +553,94 @@ export default function CoSporePage() {
             ))}
           </div>
         </aside>
+      )}
+
+      {/* Mobile-Friendly Welcome / Nickname Login Modal */}
+      {welcomeOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+          <form
+            onSubmit={handleEnterWorld}
+            className="w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden"
+          >
+            <div className="px-6 pt-6 pb-4 bg-gradient-to-br from-emerald-950/80 to-slate-900 border-b border-slate-800 text-center">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold mb-3">
+                <Sparkles className="w-3.5 h-3.5" />
+                朋友圈共创生态世界
+              </div>
+              <h1 className="text-2xl font-extrabold text-white">
+                共创孢子 · CoSpore
+              </h1>
+              <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
+                从原始细胞一路进化到陆地生物与部落，和朋友一起用 AI 造物种、共建世界奇观！
+              </p>
+              <div className="mt-4 flex justify-center">
+                <CreaturePreview
+                  dna={{
+                    ...playerDna,
+                    bodyColor:
+                      STARTER_COLORS[starterColorIdx]?.body ?? playerDna.bodyColor,
+                    accentColor:
+                      STARTER_COLORS[starterColorIdx]?.accent ??
+                      playerDna.accentColor,
+                  }}
+                  stage="cell"
+                  size={92}
+                  className="border-slate-700"
+                />
+              </div>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                  输入你的昵称（将显示在你的物种与部落上）
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={14}
+                  value={loginNameInput}
+                  onChange={(e) => setLoginNameInput(e.target.value)}
+                  placeholder="例如：阿夏 / 凌风 / 晚星"
+                  className="w-full rounded-xl bg-slate-800 border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                  选择初始孢子配色
+                </label>
+                <div className="flex items-center justify-between gap-2">
+                  {STARTER_COLORS.map((c, idx) => (
+                    <button
+                      key={c.name}
+                      type="button"
+                      onClick={() => setStarterColorIdx(idx)}
+                      className={`flex-1 py-1.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 transition-all ${
+                        starterColorIdx === idx
+                          ? "border-emerald-400 bg-slate-800 text-white scale-105"
+                          : "border-slate-800 bg-slate-900 text-slate-400"
+                      }`}
+                    >
+                      <span
+                        className="w-5 h-5 rounded-full"
+                        style={{ backgroundColor: c.body }}
+                      />
+                      <span>{c.name.slice(0, 2)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-sky-500 hover:brightness-110 active:scale-[0.99] text-slate-950 font-extrabold text-sm shadow-lg"
+              >
+                🚀 进入生态世界
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Visual & AI Creature Editor Modal */}
